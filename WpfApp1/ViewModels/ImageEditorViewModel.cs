@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
@@ -6,160 +6,174 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using System.Windows.Media;
-using WpfApp1.Interfaces;
-using WpfApp1.Models;
 using OpenCvSharp;
 using OpenCvSharp.WpfExtensions;
-using ScottPlot;
+using WpfApp1.Interfaces;
+using WpfApp1.Models;
+
 namespace WpfApp1.ViewModels
-  
 {
     public class ImageEditorViewModel : INotifyPropertyChanged
     {
-     
-        public ObservableCollection<ImageItem> Images { get; set; }
+        private static readonly string[] Extensions = { ".png", ".jpg", ".jpeg", ".bmp" };
 
-        private ImageItem _selectedImage;
-        public ImageItem SelectedImage
+        private readonly IImageProcessor _imageProcessor;
+        private double _brightness;
+        private double _contrast = 1.0;
+        private double _sharpness;
+
+        public ObservableCollection<ImageItem> Images { get; } = new();
+
+        private ImageItem? _selectedImage;
+        public ImageItem? SelectedImage
         {
             get => _selectedImage;
             set
             {
                 _selectedImage = value;
                 OnPropertyChanged();
-                ResetAdjustments();
+                Reset();
             }
         }
 
-        private float _brightness = 1.0f;
-        private float _contrast = 1.0f;
-        private float _sharpness = 0f;
-
-        private bool _isBusy;
-        public bool IsBusy
-        {
-            get => _isBusy;
-            set
-            {
-                _isBusy = value;
-                OnPropertyChanged();
-            }
-        }
-
-        private ImageSource _previewImage;
-        public ImageSource PreviewImage
+        private ImageSource? _previewImage;
+        public ImageSource? PreviewImage
         {
             get => _previewImage;
-            set
-            {
-                _previewImage = value;
-                OnPropertyChanged();
-            }
+            private set { _previewImage = value; OnPropertyChanged(); }
         }
 
-        public ICommand BrightnessCommand { get; set; }
-        public ICommand ContrastCommand { get; set; }
-        public ICommand SharpeningCommand { get; set; }
-
-        public event PropertyChangedEventHandler PropertyChanged;
-        protected void OnPropertyChanged([CallerMemberName] string propertyName = null)
+        private double[]? _histogramValues;
+        public double[]? HistogramValues
         {
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+            get => _histogramValues;
+            private set { _histogramValues = value; OnPropertyChanged(); }
         }
-        private readonly IImageProcessor _imageProcessor;
+
+        public ICommand OpenImageCommand { get; }
+        public ICommand SaveCommand { get; }
+        public ICommand ResetCommand { get; }
+        public ICommand IncreaseBrightnessCommand { get; }
+        public ICommand DecreaseBrightnessCommand { get; }
+        public ICommand IncreaseContrastCommand { get; }
+        public ICommand DecreaseContrastCommand { get; }
+        public ICommand IncreaseSharpnessCommand { get; }
+        public ICommand DecreaseSharpnessCommand { get; }
+
+        // The view shows the dialogs and returns the chosen path (null = cancelled).
+        public Func<string?>? AskOpenPath { get; set; }
+        public Func<string?>? AskSavePath { get; set; }
+        public event Action<string>? MessageRequested;
+        public event PropertyChangedEventHandler? PropertyChanged;
+
         public ImageEditorViewModel()
         {
             _imageProcessor = new OpenCvImageProcessor();
 
-            Images = new ObservableCollection<ImageItem>();
-            string folderPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "SampleImages");
-            LoadImagesFromFolder(folderPath);
+            OpenImageCommand = new RelayCommand(_ => OpenImage());
+            SaveCommand = Editing(Save);
+            ResetCommand = Editing(Reset);
+            IncreaseBrightnessCommand = Editing(() => Change(10, 0, 0));
+            DecreaseBrightnessCommand = Editing(() => Change(-10, 0, 0));
+            IncreaseContrastCommand = Editing(() => Change(0, 0.1, 0));
+            DecreaseContrastCommand = Editing(() => Change(0, -0.1, 0));
+            IncreaseSharpnessCommand = Editing(() => Change(0, 0, 0.5));
+            DecreaseSharpnessCommand = Editing(() => Change(0, 0, -0.5));
 
-            BrightnessCommand = new RelayCommand(IncreaseBrightness);
-            ContrastCommand = new RelayCommand(IncreaseContrast);
-            SharpeningCommand = new RelayCommand(IncreaseSharpness);
+            LoadSampleImages(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "SampleImages"));
         }
 
-        private void LoadImagesFromFolder(string folderPath)
-        {
-            Images.Clear();
-            string[] files = Directory.GetFiles(folderPath, "*.png")
-                .Concat(Directory.GetFiles(folderPath, "*.PNG"))
-                .ToArray();
+        private RelayCommand Editing(Action action) =>
+            new RelayCommand(_ => action(), _ => SelectedImage != null);
 
-            foreach (string file in files)
+        private void LoadSampleImages(string folder)
+        {
+            if (!Directory.Exists(folder)) return;
+
+            foreach (var file in Directory.GetFiles(folder)
+                         .Where(f => Extensions.Contains(Path.GetExtension(f).ToLowerInvariant())))
+                Images.Add(new ImageItem { FileName = Path.GetFileName(file), FullPath = file });
+
+            SelectedImage = Images.FirstOrDefault();
+        }
+
+        private void OpenImage()
+        {
+            var path = AskOpenPath?.Invoke();
+            if (path == null) return;
+
+            var item = Images.FirstOrDefault(i => string.Equals(i.FullPath, path, StringComparison.OrdinalIgnoreCase));
+            if (item == null)
             {
-                Images.Add(new ImageItem
-                {
-                    FileName = Path.GetFileName(file),
-                    FullPath = file
-                });
+                item = new ImageItem { FileName = Path.GetFileName(path), FullPath = path };
+                Images.Add(item);
             }
-
-            // 🔽 انتخاب اولین تصویر به‌عنوان پیش‌فرض
-            if (Images.Any())
-            {
-                SelectedImage = Images.First();
-            }
-
-            
+            SelectedImage = item;
         }
 
-        private void ResetAdjustments()
+        private void Change(double brightness, double contrast, double sharpness)
         {
-            _brightness = 0f;
-            _contrast = 1.0f;
-            _sharpness = 0f;
-            ApplyAdjustments();
+            _brightness = Math.Clamp(_brightness + brightness, -255, 255);
+            _contrast = Math.Clamp(_contrast + contrast, 0.1, 3.0);
+            _sharpness = Math.Clamp(_sharpness + sharpness, 0, 5);
+            Apply();
         }
 
-        private void IncreaseBrightness(object parameter)
+        private void Reset()
         {
-            _brightness += 10f;
-            ApplyAdjustments();
+            _brightness = 0;
+            _contrast = 1.0;
+            _sharpness = 0;
+            Apply();
         }
 
-        private void IncreaseContrast(object parameter)
+        // ImDecode (not ImRead) so that paths with Persian characters work on Windows.
+        private Mat Render(string path)
         {
-            _contrast += 0.1f;
-            ApplyAdjustments();
+            using var original = Cv2.ImDecode(File.ReadAllBytes(path), ImreadModes.Color);
+            if (original.Empty()) throw new InvalidDataException("فایل انتخاب‌شده تصویر معتبری نیست.");
+            using var bright = _imageProcessor.AdjustBrightness(original, _brightness);
+            using var contrasted = _imageProcessor.AdjustContrast(bright, _contrast);
+            return _imageProcessor.Sharpness(contrasted, _sharpness);
         }
 
-        private void IncreaseSharpness(object parameter)
-        {
-            _sharpness += 1f;
-            ApplyAdjustments();
-        }
-
-        private void ApplyAdjustments()
+        private void Apply()
         {
             if (SelectedImage == null) return;
-            using (var org = Cv2.ImRead(SelectedImage.FullPath))
+            try
             {
-                Mat bright = _imageProcessor.AdjustBrightness(org, _brightness);
-                Mat cont=_imageProcessor.AdjustContrast(bright, _contrast);
-                Mat sharp =  _imageProcessor.Sharpness(cont, _sharpness);
-                var bitmap = sharp.ToBitmapSource();
+                using var result = Render(SelectedImage.FullPath);
+                var bitmap = result.ToBitmapSource();
                 bitmap.Freeze();
                 PreviewImage = bitmap;
-                HistogramValues = _imageProcessor.GetGrayscaleValues(sharp);
-
-                bright.Dispose();
-                cont.Dispose();
-                sharp.Dispose();
+                HistogramValues = _imageProcessor.GetGrayscaleValues(result);
             }
-           
-        }
-        private double[] _histogramValues;
-        public double[] HistogramValues
-        {
-            get => _histogramValues;
-            set
+            catch (Exception ex)
             {
-                _histogramValues = value;
-                OnPropertyChanged();
+                PreviewImage = null;
+                HistogramValues = null;
+                MessageRequested?.Invoke(ex.Message);
             }
         }
 
+        private void Save()
+        {
+            if (SelectedImage == null) return;
+            var path = AskSavePath?.Invoke();
+            if (path == null) return;
+            try
+            {
+                using var result = Render(SelectedImage.FullPath);
+                Cv2.ImEncode(Path.GetExtension(path), result, out byte[] bytes);
+                File.WriteAllBytes(path, bytes);
+            }
+            catch (Exception ex)
+            {
+                MessageRequested?.Invoke($"ذخیره نشد: {ex.Message}");
+            }
+        }
+
+        private void OnPropertyChanged([CallerMemberName] string? propertyName = null) =>
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
     }
 }

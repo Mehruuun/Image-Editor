@@ -116,8 +116,6 @@
                     <RectangleGeometry Rect="0,0,450,568" RadiusX="24" RadiusY="24"/>
                 </Border.Clip>
                 <Grid>
-                    <Image Source="/Assets/signin-illustration.png" 
-                           Stretch="UniformToFill"/>
                     <Border>
                         <Border.Background>
                             <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">

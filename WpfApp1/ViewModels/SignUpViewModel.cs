@@ -1,98 +1,60 @@
-﻿using System;
-using System.ComponentModel;
-using System.Runtime.CompilerServices;
-using System.Windows;
+using System;
+using System.Linq;
 using System.Windows.Input;
 using WpfApp1.Interfaces;
 using WpfApp1.Models;
 using WpfApp1.Services;
-using System.Linq;
-using WpfApp1.Views;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace WpfApp1.ViewModels
 {
-    public class SignUpViewModel : INotifyPropertyChanged
+    public class SignUpViewModel
     {
-        public ICommand LogginCommand {  get; }    
-        public ICommand CreateAccCommand { get; set; }
-        public event EventHandler? AccountCreated;
-        private void CreateAcc(object parameter)
-        {
-            
-            if (ConfirmPassword != Password )
-            {
-                MessageBox.Show("رمز عبور مطابقت ندارد");
-                return;
-            }
-           using var context = new AppDbContext(); 
-            context.Users.Add(new UserInfo { username = UserName, password = Password });
-            context.SaveChanges();
-           
-        AccountCreated?.Invoke(this, EventArgs.Empty);
-            
-            
-            
-        }
-       
-      
-      
+        public string UserName { get; set; } = "";
+        public string Password { get; set; } = "";
+        public string ConfirmPassword { get; set; } = "";
+
+        public ICommand CreateAccCommand { get; }
+        public ICommand GoToSignInCommand { get; }
+
+        public event EventHandler? SignInRequested;
+        public event Action<string>? MessageRequested;
+
         public SignUpViewModel()
         {
             CreateAccCommand = new RelayCommand(CreateAcc);
-            LogginCommand = new RelayCommand(GoToSignIn);
-        }
-        
-        private string _userName;
-        public string UserName
-        {
-            get => _userName;
-            set
-            {
-                _userName = value;
-                OnPropertyChanged();
-            }
-            
-        }
-        public void GoToSignIn(object parameter)
-        {
-            var signInWindow = new SignIn();
-            signInWindow.Show();
-            Application.Current.Windows
-                .OfType<SignUp>()
-                .FirstOrDefault()?
-                .Close();
-        }
-        private string _password;
-        public string Password
-        {
-            get => _password;
-            set
-            {
-                _password = value;
-                OnPropertyChanged();
-            }
+            GoToSignInCommand = new RelayCommand(_ => SignInRequested?.Invoke(this, EventArgs.Empty));
         }
 
-        private string _confirmPassword;
-        public string ConfirmPassword
+        private void CreateAcc(object parameter)
         {
-            get => _confirmPassword;
-            set
+            var name = (UserName ?? "").Trim();
+            if (name.Length == 0 || string.IsNullOrWhiteSpace(Password))
             {
-                _confirmPassword = value;
-                OnPropertyChanged();
+                MessageRequested?.Invoke("نام کاربری و رمز عبور را وارد کنید");
+                return;
             }
-            
-        }
-        
+            if (Password != ConfirmPassword)
+            {
+                MessageRequested?.Invoke("رمز عبور مطابقت ندارد");
+                return;
+            }
 
-        public event PropertyChangedEventHandler PropertyChanged;
-        protected void OnPropertyChanged([CallerMemberName] string propertyName = null)
-        {
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
-            
+            try
+            {
+                using var context = new AppDbContext();
+                if (context.Users.Any(u => u.username == name))
+                {
+                    MessageRequested?.Invoke("این نام کاربری قبلاً ثبت شده است");
+                    return;
+                }
+                context.Users.Add(new UserInfo { username = name, password = PasswordHasher.Hash(Password) });
+                context.SaveChanges();
+                SignInRequested?.Invoke(this, EventArgs.Empty);
+            }
+            catch (Exception ex)
+            {
+                MessageRequested?.Invoke($"خطا در ثبت‌نام: {ex.Message}");
+            }
         }
-        
     }
 }

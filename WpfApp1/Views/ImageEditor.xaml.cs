@@ -1,60 +1,51 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Data;
-using System.Windows.Documents;
-using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using System.Windows.Shapes;
-using WpfApp1.ViewModels;
-using Telerik.Windows.Media.Imaging;
-using System.IO;
-using System.Drawing.Design;
 using System.ComponentModel;
-
+using System.Windows;
+using Microsoft.Win32;
+using WpfApp1.ViewModels;
 
 namespace WpfApp1.Views
 {
-    /// <summary>
-    /// Interaction logic for ImageEditor.xaml
-    /// </summary>
     public partial class ImageEditor : Window
     {
+        private readonly ImageEditorViewModel _viewModel = new();
+
         public ImageEditor()
         {
+            InitializeComponent();
 
-
-            
-                InitializeComponent();
-
-                var vm = new ImageEditorViewModel();
-                DataContext = vm;
-
-                vm.PropertyChanged += ViewModel_PropertyChanged;
-        }
-
-        private void ViewModel_PropertyChanged(object sender, PropertyChangedEventArgs e)
+            _viewModel.AskOpenPath = () =>
             {
-                if (e.PropertyName == nameof(ImageEditorViewModel.HistogramValues))
-                {
-                    var vm = (ImageEditorViewModel)sender;
-                    if (vm.HistogramValues == null) return;
+                var dialog = new OpenFileDialog { Filter = "Images|*.png;*.jpg;*.jpeg;*.bmp" };
+                return dialog.ShowDialog(this) == true ? dialog.FileName : null;
+            };
+            _viewModel.AskSavePath = () =>
+            {
+                var dialog = new SaveFileDialog { Filter = "PNG|*.png|JPEG|*.jpg", DefaultExt = ".png" };
+                return dialog.ShowDialog(this) == true ? dialog.FileName : null;
+            };
+            _viewModel.MessageRequested += message => MessageBox.Show(message);
+            _viewModel.PropertyChanged += ViewModel_PropertyChanged;
+            DataContext = _viewModel;
 
-                    var hist = ScottPlot.Statistics.Histogram.WithBinSize(1, vm.HistogramValues);
-                    HistogramPlot.Plot.Clear();
-                    HistogramPlot.Plot.Add.Bars(hist.Bins, hist.Counts);
-                    HistogramPlot.Refresh();
-                }
-            }
+            DrawHistogram();
         }
-    
+
+        private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(ImageEditorViewModel.HistogramValues))
+                DrawHistogram();
+        }
+
+        private void DrawHistogram()
+        {
+            HistogramPlot.Plot.Clear();
+            if (_viewModel.HistogramValues is { } values)
+            {
+                var histogram = ScottPlot.Statistics.Histogram.WithBinSize(1, values);
+                HistogramPlot.Plot.Add.Bars(histogram.Bins, histogram.Counts);
+                HistogramPlot.Plot.Axes.AutoScale();
+            }
+            HistogramPlot.Refresh();
+        }
+    }
 }
-   
-
-    
-

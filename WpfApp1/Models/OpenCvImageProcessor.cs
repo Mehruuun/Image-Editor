@@ -1,12 +1,9 @@
 ﻿using OpenCvSharp;
-using SixLabors.ImageSharp.Processing.Processors;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
-using System.Windows.Forms;
-using ScottPlot;
 
 namespace WpfApp1.Models
 {
@@ -27,7 +24,7 @@ namespace WpfApp1.Models
         }
         public Mat Sharpness(Mat source, double amount)
         {
-            Mat blur = new Mat();
+            using Mat blur = new Mat();
             Cv2.GaussianBlur(source, blur, new Size(0, 0), 3);
             Mat sharp = new Mat();
             Cv2.AddWeighted(source, 1 + amount, blur, -amount, 0, sharp);

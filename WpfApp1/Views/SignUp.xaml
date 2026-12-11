@@ -6,7 +6,7 @@
          xmlns:telerik="http://schemas.telerik.com/2008/xaml/presentation"
         xmlns:local="clr-namespace:WpfApp1"
         mc:Ignorable="d"
-        Title="MainWindow" Height="650" Width="900">
+        Title="SignUp" Height="650" Width="900">
 
     <Window.Resources>
 
@@ -55,8 +55,6 @@
                     <RectangleGeometry Rect="0,0,450,618" RadiusX="24" RadiusY="24"/>
                 </Border.Clip>
                 <Grid>
-                    <Image Source="/Assets/signup-illustration.png" 
-                           Stretch="UniformToFill"/>
                     <Border>
                         <Border.Background>
                             <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
@@ -119,7 +117,7 @@
 
                 <TextBlock HorizontalAlignment="Center" Margin="0,8,0,0">
                     <Run Text="قبلاً ثبت‌نام کرده‌اید؟" Foreground="Gray"/>
-                    <Hyperlink Command="{Binding LogginCommand }">
+                    <Hyperlink Command="{Binding GoToSignInCommand}">
                         <Run Text="وارد شوید"/>
                     </Hyperlink>
                 </TextBlock>
